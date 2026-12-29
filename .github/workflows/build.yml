@@ -38,25 +38,7 @@ jobs:
       - name: Create minimal Android project
         run: |
           set -e
-          echo "=== PWD & ROOT FILES ==="
-          pwd
-          ls -la
-
-          echo "=== CHECK REQUIRED ROOT FILES ==="
-          missing=0
-          for f in AndroidManifest.xml MainActivity.java dashboard.html; do
-            if [ -f "$f" ]; then
-              echo "OK: $f ($(wc -c < "$f") bytes)"
-            else
-              echo "MISSING IN ROOT: $f"
-              find . -maxdepth 4 -iname "*${f%%.*}*" || true
-              missing=1
-            fi
-          done
-          if [ "$missing" -ne 0 ]; then
-            exit 1
-          fi
-
+          rm -rf app build .gradle
           mkdir -p app/src/main/java/com/udaar/launcher
           mkdir -p app/src/main/res/values
           mkdir -p app/src/main/assets
@@ -133,14 +115,16 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/gradle/gradle/v8.4.0/gradle/wrapper/gradle-wrapper.jar -o gradle/wrapper/gradle-wrapper.jar
           chmod +x gradlew
 
-          echo "=== GENERATED TREE ==="
-          find app -maxdepth 5 -type f | sort
-
       - name: Build Debug APK
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-        run: ./gradlew assembleDebug --no-daemon --stacktrace --info
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Verify APK output
+        run: |
+          find app/build/outputs -type f -exec ls -lh {} +
+          ls -lh AndroidManifest.xml MainActivity.java dashboard.html
 
       - name: Upload APK artifact
         if: always()
