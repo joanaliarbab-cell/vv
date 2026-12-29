@@ -1,0 +1,15 @@
+android {
+    compileSdk 33
+    defaultConfig {
+        applicationId "com.udaar.launcher"
+        minSdk 27
+        targetSdk 27 // Android 8.1 Go friendly
+        versionCode 1
+        versionName "1.0"
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}
