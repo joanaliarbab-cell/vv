@@ -38,17 +38,39 @@ jobs:
       - name: Create minimal Android project
         run: |
           set -e
+          echo "=== PWD & ROOT FILES ==="
+          pwd
+          ls -la
+
+          echo "=== CHECK REQUIRED ROOT FILES ==="
+          missing=0
+          for f in AndroidManifest.xml MainActivity.java dashboard.html; do
+            if [ -f "$f" ]; then
+              echo "OK: $f ($(wc -c < "$f") bytes)"
+            else
+              echo "MISSING IN ROOT: $f"
+              find . -maxdepth 4 -iname "*${f%%.*}*" || true
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
           mkdir -p app/src/main/java/com/udaar/launcher
+          mkdir -p app/src/main/res/values
           mkdir -p app/src/main/assets
           mkdir -p gradle/wrapper
-
-          test -f AndroidManifest.xml
-          test -f MainActivity.java
-          test -f dashboard.html
 
           cp AndroidManifest.xml app/src/main/AndroidManifest.xml
           cp MainActivity.java app/src/main/java/com/udaar/launcher/MainActivity.java
           cp dashboard.html app/src/main/assets/dashboard.html
+
+          cat << 'EOF' > app/src/main/res/values/strings.xml
+          <resources>
+            <string name="app_name">UdaarLauncher</string>
+          </resources>
+          EOF
 
           cat << 'EOF' > settings.gradle
           rootProject.name = "UdaarLauncher"
@@ -108,16 +130,22 @@ jobs:
           EOF
 
           curl -fsSL https://raw.githubusercontent.com/gradle/gradle/v8.4.0/gradlew -o gradlew
+          curl -fsSL https://raw.githubusercontent.com/gradle/gradle/v8.4.0/gradle/wrapper/gradle-wrapper.jar -o gradle/wrapper/gradle-wrapper.jar
           chmod +x gradlew
+
+          echo "=== GENERATED TREE ==="
+          find app -maxdepth 5 -type f | sort
 
       - name: Build Debug APK
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon --stacktrace --info
 
       - name: Upload APK artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: UdaarLauncher-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: ignore
