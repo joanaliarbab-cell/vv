@@ -24,7 +24,7 @@ jobs:
           ANDROID_HOME: /usr/local/lib/android/sdk
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
-          set -e
+          set -euo pipefail
           mkdir -p "$ANDROID_HOME/cmdline-tools"
           if [ ! -d "$ANDROID_HOME/cmdline-tools/latest/bin" ]; then
             curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline.zip
@@ -35,9 +35,13 @@ jobs:
           yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
           yes | sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
 
-      - name: Create minimal Android project
+      - name: Create Android project
         run: |
-          set -e
+          set -euo pipefail
+          for f in AndroidManifest.xml MainActivity.java dashboard.html; do
+            test -s "$f" || { echo "Missing or empty: $f"; exit 1; }
+          done
+
           rm -rf app build .gradle
           mkdir -p app/src/main/java/com/udaar/launcher
           mkdir -p app/src/main/res/values
@@ -91,6 +95,14 @@ jobs:
               versionCode 1
               versionName "1.0"
             }
+            sourceSets {
+              main {
+                manifest.srcFile 'src/main/AndroidManifest.xml'
+                java.srcDirs = ['src/main/java']
+                res.srcDirs = ['src/main/res']
+                assets.srcDirs = ['src/main/assets']
+              }
+            }
             buildTypes {
               debug {
                 minifyEnabled false
@@ -121,15 +133,22 @@ jobs:
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Verify APK output
+      - name: Verify APK integrity and signature
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
-          find app/build/outputs -type f -exec ls -lh {} +
-          ls -lh AndroidManifest.xml MainActivity.java dashboard.html
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          ls -lh "$APK"
+          unzip -l "$APK"
+          unzip -l "$APK" | grep -q "AndroidManifest.xml"
+          unzip -l "$APK" | grep -q "classes.dex"
+          "$ANDROID_HOME/build-tools/33.0.2/aapt" dump badging "$APK" | head -n 15
+          "$ANDROID_HOME/build-tools/33.0.2/apksigner" verify --verbose "$APK"
 
       - name: Upload APK artifact
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: UdaarLauncher-apk
           path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: ignore
